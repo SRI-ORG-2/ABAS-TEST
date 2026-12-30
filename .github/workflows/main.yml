@@ -1,36 +1,4 @@
-name: Billy Maven scope lab
-
-on:
-  workflow_dispatch:
-
-permissions:
-  contents: read
-  pull-requests: read
-
-jobs:
-  scan:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Install Billy
-        working-directory: ${{ runner.temp }}
-        run: |
-          curl -fsSL https://download.codesec.aquasec.com/billy/install.sh -o install.sh
-          curl -fsSL https://github.com/argonsecurity/releases/releases/latest/download/install.sh.checksum -o install.sh.checksum
-          sha256sum --check install.sh.checksum
-          BINDIR="." sh install.sh
-          ./billy --version || true
-
-      - name: Test Billy before and after the Maven build
+      - name: Test Billy on an empty directory
         env:
           BILLY_SERVER: https://billy.asia-1.codesec.aquasec.com
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -43,23 +11,18 @@ jobs:
               --aqua-key "$AQUA_KEY" \
               --aqua-secret "$AQUA_SECRET" \
               --cspm-url https://asia-1.api.cloudsploit.com \
-              --artifact-path "$1"
+              --artifact-path "$1" \
+              "${@:2}"
           }
 
-          echo "=== Scan A: Project root before Maven build ==="
-          run_billy "$GITHUB_WORKSPACE"
+          empty_dir="$(mktemp -d "$RUNNER_TEMP/billy-empty.XXXXXX")"
 
-          echo "=== Build WAR and list Maven dependencies ==="
-          mvn -B clean verify
-          mvn -B dependency:tree
+          echo "=== Empty directory without --strict ==="
+          baseline_rc=0
+          run_billy "$empty_dir" || baseline_rc=$?
+          echo "Baseline exit code: $baseline_rc"
 
-          WAR="$GITHUB_WORKSPACE/target/maven-scope-lab-1.0.0.war"
-          echo "=== Libraries packaged in the WAR ==="
-          unzip -Z1 "$WAR" | awk '/^WEB-INF\/lib\/.*\.jar$/'
-
-          echo "=== Scan B: Project root after Maven build ==="
-          run_billy "$GITHUB_WORKSPACE"
-
-          echo "=== Scan C: Standalone WAR input test ==="
-          run_billy "$WAR"
-          run_billy "$GITHUB_WORKSPACE" --strict
+          echo "=== Same empty directory with --strict ==="
+          strict_rc=0
+          run_billy "$empty_dir" --strict || strict_rc=$?
+          echo "Strict exit code: $strict_rc"
