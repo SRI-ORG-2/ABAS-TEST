@@ -62,3 +62,4 @@ jobs:
 
           echo "=== Scan C: Standalone WAR input test ==="
           run_billy "$WAR"
+          run_billy "$GITHUB_WORKSPACE"
