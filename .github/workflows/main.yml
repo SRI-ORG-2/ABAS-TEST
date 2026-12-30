@@ -1,4 +1,32 @@
-      - name: Test Billy on an empty directory
+name: Billy empty SBOM lab
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  test-empty-sbom:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Billy
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          curl -fsSL https://download.codesec.aquasec.com/billy/install.sh -o install.sh
+          curl -fsSL https://github.com/argonsecurity/releases/releases/latest/download/install.sh.checksum -o install.sh.checksum
+          sha256sum --check install.sh.checksum
+          BINDIR="." sh install.sh
+          ./billy --version || true
+
+      - name: Compare empty SBOM behavior with and without strict
+        shell: bash
         env:
           BILLY_SERVER: https://billy.asia-1.codesec.aquasec.com
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -16,13 +44,15 @@
           }
 
           empty_dir="$(mktemp -d "$RUNNER_TEMP/billy-empty.XXXXXX")"
+          echo "Scan target: $empty_dir"
+          ls -la "$empty_dir"
 
-          echo "=== Empty directory without --strict ==="
+          echo "=== Baseline: empty directory without --strict ==="
           baseline_rc=0
           run_billy "$empty_dir" || baseline_rc=$?
           echo "Baseline exit code: $baseline_rc"
 
-          echo "=== Same empty directory with --strict ==="
+          echo "=== Test: same empty directory with --strict ==="
           strict_rc=0
           run_billy "$empty_dir" --strict || strict_rc=$?
           echo "Strict exit code: $strict_rc"
